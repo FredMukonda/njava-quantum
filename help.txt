@@ -1,0 +1,10 @@
+    (quantum VAR and DSGE models: package njava.quantum. Quantum.guide() lists the functions)
+    QData z = QData.read("zambia_1966_2024.csv").growth("kwacha")          your own file: full path          QData.of(table, "gdp cpi")
+    qorder(z, 3);   QVar v = qvar(z, 1).show();   qvar(z, 2, true)          order 1 velocity, 2 acceleration; true: no currents
+    v.arrowOfTime().show();   v.energies().show();   v.entanglement().show();   v.propagator(8)
+    v.irf(12).show().plot();   v.varianceDecomposition(12).show();   v.forecast(8).show().plot()
+    qshapes(z, "inflation");   qpotential(z, "inflation", "doublewell").show().plot()          oscillator, supplydemand, doublewell
+    QDsge m = QDsge.of(name, variables, shocks, "beta = 0.99, hbar = 0.01", equations).show()          "y by households weight 2: y = y(+1) - ..."
+    m.with("hbar = 0");   m.irf(20, "y pi").show().plot();   m.varianceDecomposition(20, "y pi").show();   m.simulate(200, "y pi", 1)
+    QPosterior q = m.estimate(data, "sigma ~ gamma(1.5, 0.4); hbar ~ gamma(0.02, 0.02)").show();   q.plot();   q.irf(16, "y pi").plot()
+    q.quantumOrClassical().show();   q.model.compare(v, 12).show().plot()

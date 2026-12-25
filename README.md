@@ -1,0 +1,83 @@
+# njava-quantum
+
+**Quantum VAR and DSGE models**, a package for [NJava](https://github.com/FredMukonda), the pure-Java econometrics platform. The models are
+written in the mathematics of quantum theory: path integrals, Hamiltonians, wave functions and energy levels.
+
+"Quantum" is the mathematics here, not the machine. The programs run on an ordinary computer. No quantum computer is used or imitated, and
+there is no quantum speed-up.
+
+## Install
+
+```java
+xenoInstall("quantum");
+Quantum.guide();                         // the functions by task
+example("quantum", "quantum_var");       // Zambia: growth, inflation, kwacha
+example("quantum", "quantum_potential"); // Zambia: inflation in a potential
+example("quantum", "quantum_dsge");      // US: a New Keynesian model with hbar estimated
+```
+
+## The quantum VAR
+
+A path x of the economy has the weight exp(-A[x]). The action A adds up over time
+
+    1/2 [ x' G x + (dx)' V (dx) + (ddx)' L (ddx) ]  +  currents
+
+with a potential G, a velocity term V and an acceleration term L, as in Baaquie's work. The currents are antisymmetric terms x(t)' B x(t-k).
+They give time a direction, so that one series can lead another. The parameters are found by making the propagator, the correlator of the path
+integral, equal to the correlator of the data.
+
+`qorder` compares actions, `qvar` estimates one, `arrowOfTime` tests the currents, `energies` shows how fast movements fade, `irf` gives the
+answer to a source J, `forecast` sums over the future paths, and `entanglement` measures how closely a series is tied to the others.
+
+**What is new and what is not.** With currents, an action of order p describes the same processes as an ordinary VAR(p), estimated by the
+Yule-Walker equations; the forecasts and responses are those of that VAR. The action without currents is a real restriction. The energies,
+the test of the arrow of time and the entanglement are other ways to read the same dynamics.
+
+## The quantum potential (one series)
+
+A series moves like a particle with the Hamiltonian H = -D d2/dx2 + D (W'^2 - W''), W = V/2. The long-run distribution is the square of the lowest
+wave function, and exp(-H) gives the exact distribution from one date to the next, also when the potential is not a simple spring:
+
+| shape | potential V | meaning |
+|---|---|---|
+| `oscillator` | k/2 (u - c)^2 | a spring (Orrell); the same as a linear autoregression |
+| `supplydemand` | d exp(-a u) + s exp(b u) | demand against supply (Baaquie, *Statistical microeconomics*) |
+| `doublewell` | quartic | can have two valleys, with tunnelling between two regimes |
+
+## The quantum DSGE model
+
+```java
+QDsge m = QDsge.of("New Keynesian", "y pi r g", "e", "beta = 0.99, sigma = 1.5, kappa = 0.05, phi = 1.7, rho = 0.8, sg = 0.2, hbar = 0.01", """
+    y by households:            y  = y(+1) - (r - pi(+1)) / sigma + g
+    pi by firms weight 2:       pi = beta*pi(+1) + kappa*y
+    r by central bank:          r  = phi*pi
+    g = rho*g(-1) + sg*e
+    """).show();
+```
+
+A line `y by households: ...` is a decision. The decision maker weighs the paths of the decision by exp(-action / hbar). The stationary path of
+the action is the rational expectations solution. Around it the decision has a spread with variance hbar / weight; the weight is the mass, the
+resistance to leaving the best path. When the decision is carried out it is measured: one value comes true and everybody starts from it in the next
+period. With `hbar = 0` this is the ordinary DSGE model.
+
+`estimate` gives the Bayesian posterior of all parameters, hbar included. `quantumOrClassical` asks whether the data need hbar > 0. `compare` puts the
+propagators of the DSGE model and the quantum VAR side by side.
+
+**What to know.** The model is solved to first order. At this order, the quantum spread acts like a one-period shock to each decision, with
+variances tied together by the single parameter hbar. So a positive hbar is evidence for spread in decisions; it does not prove that the economy is a
+quantum system. In the US example (1984 to 2004) the data give no clear evidence for or against hbar > 0.
+
+## Checked against
+
+`/open tests/run_tests.jsh`, 34 offline checks: the Fourier integral of the action against the correlators of the data, closed forms for an AR(1),
+the oscillator against least squares, a simulated double well, the growth model of Brock and Mirman, the monetary shock of Gali's chapter 3, the
+likelihood of an AR(1), and the recovery of known parameters, hbar included, from simulated data.
+
+## Sources
+
+- B. E. Baaquie, *Statistical Microeconomics*, arXiv:1211.7172; *Action with Acceleration I, II*, arXiv:1211.7168 and 1211.7166.
+- D. Orrell and M. Houshmand, *Quantum propensity in economics*, arXiv:2103.10938.
+- P. Gosselin, A. Lotz and M. Wambst, *A Path Integral Approach to Business Cycle Models with Large Number of Agents*, arXiv:1810.07178.
+
+The quantum VAR with currents, its test of the arrow of time, and the quantum DSGE model are constructions of this package that build on these ideas.
+They are not taken from a published model. Data: see `data/README.txt`.

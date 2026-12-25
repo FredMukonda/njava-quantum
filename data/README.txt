@@ -1,0 +1,5 @@
+zambia_1966_2024.csv   Zambia, 1966 to 2024: growth of GDP (%), inflation (GDP deflator, %), kwacha per US dollar
+                       World Bank, World Development Indicators, NY.GDP.MKTP.KD.ZG, NY.GDP.DEFL.KD.ZG, PA.NUS.FCRF. Licence CC BY 4.0.
+                       The exchange rate of 1966 to 1971 is divided by 1000: the source has not changed those years to the new kwacha of 2013.
+us_1947_2004.csv       United States, 1947Q3 to 2004Q4: the data of Smets and Wouters (American Economic Review, 2007): growth of consumption,
+                       investment, output and wages, hours, inflation and the federal funds rate, percent per quarter

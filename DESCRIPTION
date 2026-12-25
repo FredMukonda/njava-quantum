@@ -1,0 +1,9 @@
+Package: quantum
+Version: 0.9.0
+Title: Quantum VAR and DSGE models: path integrals, Hamiltonians and wave functions in economics
+Description: VAR and DSGE models written in the mathematics of quantum theory, in pure Java. The quantum VAR describes several series by the action of a path integral with potential, velocity and acceleration terms (Baaquie) and with currents that give time a direction, and reports propagators, energy levels, responses to sources, forecasts and entanglement. The quantum potential treats one series as a particle in an oscillator, a supply and demand potential or a double well, with exact transition probabilities from the Hamiltonian. The quantum DSGE model lets every decision maker weigh paths around the best one with a spread set by hbar; hbar = 0 is the ordinary DSGE model, and hbar is estimated by Bayesian methods. The programs run on an ordinary computer; no quantum computer is used or simulated.
+Author: NJava project
+NJava: >= 2.0.0
+Depends: 
+Main: njava.quantum.Quantum
+URL: https://github.com/FredMukonda/njava-quantum
