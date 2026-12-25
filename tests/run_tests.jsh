@@ -89,4 +89,30 @@ check("QPosterior: the parameters behind simulated data are inside the 99% range
 check("QPosterior: hbar is found", q.quantumOrClassical().show().value("log Bayes factor") > 3);
 QPosterior q0 = nk.estimate(nk.simulate(400, "y pi r", 4), pri, 4000, 1);
 check("QPosterior: without quantum spread hbar goes to zero", q0.median("hbar") < .02 && q0.quantumOrClassical().show().value("log Bayes factor") < 1);
+// ----- quantum beliefs
+String nb = "y by households: y = y(+1) - (r - pi(+1))/sigma + g\npi by firms: pi = beta*pi(+1) + kappa*y + u\nr by bank: r = phi*pi + v\ng = rho*g(-1) + sg*eg\nu = rho*u(-1) + su*eu\nv = rho*v(-1) + sv*ev";
+QDsge bl = QDsge.of("nk", "y pi r g u v", "eg eu ev", "sigma=1, beta=0.99, kappa=0.1, phi=1.5, rho=0.5, sg=1, su=0.3, sv=0.25, nu=1000, gap=0.8, lam=1, q=0.7", nb);
+String bt = "pi: signal pi, gap gap, strength lam, clarity 0.8, interference q";
+QDsge bq = bl.beliefs(bt);
+double[][] ord = bl.policy("ev", 1, 6, "y pi").get("pi"), b0 = bl.beliefs(bt).with("gap = 0").policy("ev", 1, 6, "y pi", "high: pi = 3").get("pi"); double mxd = 0; for (int h = 0; h <= 6; h++) mxd = Math.max(mxd, Math.abs(ord[h][0] - b0[h][0]));
+check("QBeliefs: gap = 0 is the ordinary model", mxd < 1e-14 && near(ord[3][0], bl.response(3)[3][1][2], 1e-12));
+// chance of the high scenario by hand: complex amplitudes along the two paths, with a unitary step from paths to scenarios
+double bw = .5 * (1 + Math.tanh(.9)), bc = .8, bph = Math.acos(.7); double hr = Math.sqrt(bw * bc) + Math.cos(bph) * Math.sqrt((1 - bw) * (1 - bc)), hi = Math.sin(bph) * Math.sqrt((1 - bw) * (1 - bc)), lr = Math.sqrt(bw * (1 - bc)) - Math.cos(bph) * Math.sqrt((1 - bw) * bc), li = -Math.sin(bph) * Math.sqrt((1 - bw) * bc);
+check("QBeliefs: the chances of high and low add to 1", near(hr * hr + hi * hi + lr * lr + li * li, 1, 1e-12));
+double[] k1 = new double[2]; { double at0 = 0, at9 = .8 * (2 * (hr * hr + hi * hi) - 1); double c0q = .8 * (2 * .7 * Math.sqrt(.8 * .2)); double wedge = at9 - c0q, D = 1 + 1.5 * .1; double yb = (wedge - 1.5 * .99 * wedge) / D, pb = .99 * wedge + .1 * yb; double[][] a = bq.policy("ev", 0, 0, "y pi", "s: pi = 0.9").get("pi"); QData path = null; k1[0] = pb; k1[1] = yb; }
+// the same number from the package: the effect of a belief gap on inflation, from the difference between two likelihood-free paths
+QDsge still = bq.with("sg = 0.000000001, su = 1, sv = 0.000000001, rho = 0, nu = 1000"); double iu = still.impact()[1][1];      // one shock moves pi today, and only beliefs move pi tomorrow
+check("QBeliefs: a belief gap moves inflation as in the closed form", near(still.policy("eu", .9 / iu, 1, "y pi").get("pi")[1][0], k1[0], 1e-6) && near(still.policy("eu", .9 / iu, 1, "y pi").get("y")[1][0], k1[1], 1e-6));
+double[][] sd1 = bq.policy("ev", -1, 4, "pi", "above: pi = 1.5", "below: pi = -1.5").get("pi"), sd0 = bq.with("q = 0").policy("ev", -1, 4, "pi", "above: pi = 1.5", "below: pi = -1.5").get("pi");
+check("QBeliefs: with interference the effect of policy depends on the side of the target", Math.abs(sd1[2][0] - sd1[2][1]) > .01);
+QData bs = bl.simulate(300, "y pi r", 8); double lg = bl.logLik(bs), lkf = QDsge.of("nk", "y pi r g u v", "eg eu ev", "sigma=1, beta=0.99, kappa=0.1, phi=1.5, rho=0.5, sg=1, su=0.3, sv=0.25", nb).logLik(bs);
+System.out.println("        log likelihood by reading the shocks off the data " + lg + ", by the filter " + lkf);
+check("QBeliefs: both likelihoods agree for normal shocks (the first drops 4 of 300 dates)", near(lg / 296, lkf / 300, .03));
+QData tv = QDsge.of("t", "x", "e", "nu = 5", "x = e").simulate(200000, "x", 2); double k4 = 0; for (double x : tv.col("x")) k4 += Math.pow(x, 4) / 200000;
+check("QBeliefs: Student t shocks have standard deviation 1 and fat tails", near(Stats.sd(tv.col("x")), 1, .01) && k4 > 6);
+QDsge bsim = bq.with("nu = 6, gap = 0.8, lam = 1, q = 0.7");
+QPosterior bp = bsim.estimate(bsim.simulate(3000, "y pi r", 12), "gap ~ gamma(0.5, 0.4); lam ~ gamma(1, 0.6); q ~ uniform(-1, 1); kappa ~ gamma(0.15, 0.08); rho ~ beta(0.5, 0.15); nu ~ gamma(8, 4)", 4000, 1).show(); double[] tb = {.8, 1, .7, .1, .5, 6}; boolean inb = true; for (int i = 0; i < tb.length; i++) { double[] d = bp.draws(bp.names[i]); inb &= Stats.quantile(d, .005) < tb[i] && Stats.quantile(d, .995) > tb[i]; }
+check("QBeliefs: gap, strength and interference are found in long simulated data", inb && Stats.quantile(bp.draws("q"), .05) > 0);
+QTable btt = bp.beliefsTest().show();
+check("QBeliefs: interference is detected when it is there, by both methods", btt.value("interference") > 3 && btt.value("interference, second method") > 3);
 System.out.println(done - failed + " of " + done + " checks passed.");

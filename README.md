@@ -14,6 +14,8 @@ Quantum.guide();                         // the functions by task
 example("quantum", "quantum_var");       // Zambia: growth, inflation, kwacha
 example("quantum", "quantum_potential"); // Zambia: inflation in a potential
 example("quantum", "quantum_dsge");      // US: a New Keynesian model with hbar estimated
+example("quantum", "quantum_beliefs");   // US: do people's beliefs interfere?
+example("quantum", "quantum_zambia_policy"); // Zambia: a rise in the lending rate when beliefs interfere
 ```
 
 ## The quantum VAR
@@ -67,11 +69,56 @@ propagators of the DSGE model and the quantum VAR side by side.
 variances tied together by the single parameter hbar. So a positive hbar is evidence for spread in decisions; it does not prove that the economy is a
 quantum system. In the US example (1984 to 2004) the data give no clear evidence for or against hbar > 0.
 
+## Quantum beliefs
+
+```java
+m = m.beliefs("pi: signal pi, gap gap, strength lam, clarity 0.75, interference q");
+```
+
+People think of two scenarios for next period's inflation, high and low, `2 gap` apart. Last period's inflation tells them how likely a hot economy is,
+and a hot economy makes the high scenario likely, but not certain:
+
+    w = (1 + tanh(strength * signal)) / 2
+    P(high) = w c + (1 - w)(1 - c) + 2 q sqrt(w (1 - w) c (1 - c))
+    expected inflation = forecast of the ordinary model + gap * (2 P(high) - 1)
+
+The last term of P(high) is the interference of the two paths of thought, with q = cos(phase). With `q = 0` it is the ordinary law of total probability,
+and with `gap = 0` the model has rational expectations, so that each version is a special case of the next. People do not foresee changes in their
+own mood, only the present one. The clarity c is chosen, not estimated, because the data cannot tell it apart from the gap.
+
+A parameter called `nu` gives the shocks fat tails (Student t with variance 1). `beliefsTest` compares four models with the same data and priors:
+rational expectations with normal and with fat-tailed shocks, beliefs with ordinary probability, and beliefs with interference. The marginal likelihoods
+come from the draws (modified harmonic mean); a Laplace approximation and the density of q at zero are second opinions. `policy` gives the effect of a
+shock from different starting points, because with beliefs the effect depends on where the economy is.
+
+**What the data say.** Change in the log marginal likelihood (above 3 is strong evidence, between -1 and 1 is none):
+
+| data | fat tails | beliefs, ordinary probability | interference |
+|---|---|---|---|
+| US 1984 to 2007 | +2.43 | -1.05 | +0.24 |
+| US 1990 to 2025 | +60.78 | -2.33 | -0.06 |
+| US 1960 to 2007 | +74.13 | -1.45 | -0.29 |
+| Zambia 1994 to 2020, yearly | +1.30 | -0.05 | -0.03 |
+
+Fat tails matter in the long US samples. Interference gives no clear improvement in any of the four. In data simulated from a model that has strong interference, the
+test does find it. There is a reason why it is hard to see: near the average, interference only moves the level of beliefs, which the mean absorbs.
+Its effect on dynamics is of second order.
+
+For Zambia at the estimated values, interference changes the effect of a 5 point rise in the lending rate on inflation by about 0.01 point. The US
+samples after 2008 include years with a policy rate near zero, which the linear policy rule of the model does not describe. The Zambian model uses yearly
+data, the lending rate in place of a policy rate, and leaves out the inflation of 1986 to 1993; it illustrates the method and is not a forecast.
+
+The idea of a DSGE model with interfering scenarios is from S. A. Zenagui, *Integrating Quantum Probability into DSGE Models* (SSRN 6523562). The equations
+here are different: scenarios have values, the chances add to 1, the ordinary model is nested, and all versions may have the same fat-tailed shocks.
+The two-path interference formula is the usual one of quantum models of judgement (Busemeyer and Bruza, *Quantum Models of Cognition and Decision*).
+
 ## Checked against
 
-`/open tests/run_tests.jsh`, 34 offline checks: the Fourier integral of the action against the correlators of the data, closed forms for an AR(1),
+`/open tests/run_tests.jsh`, 42 offline checks: the Fourier integral of the action against the correlators of the data, closed forms for an AR(1),
 the oscillator against least squares, a simulated double well, the growth model of Brock and Mirman, the monetary shock of Gali's chapter 3, the
-likelihood of an AR(1), and the recovery of known parameters, hbar included, from simulated data.
+likelihood of an AR(1), and the recovery of known parameters, hbar included, from simulated data. For
+beliefs: the ordinary model as a special case, amplitudes computed by hand, a closed form for the effect of a belief gap, the likelihood against the
+Kalman filter, and the recovery of the interference from simulated data.
 
 ## Sources
 

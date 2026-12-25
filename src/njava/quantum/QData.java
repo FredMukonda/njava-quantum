@@ -108,6 +108,23 @@ public final class QData {
         return new QData(y, names, Arrays.copyOfRange(time, 1, time.length));
     }
 
+    /** Gives a series another name: rename("gdp", "y"). */
+    public QData rename(String from, String to) { String[] nm = names.clone(); nm[index(from)] = to; return new QData(x, nm, time); }
+
+    /** Replaces a positive series by its gap: 100 times its log in deviation from a trend line of the given order (1 straight, 2 curved). */
+    public QData gap(String name, int order) {
+        int j = index(name), T = x.length; double[][] X = new double[T][order + 1], Y = new double[T][1];
+        for (int t = 0; t < T; t++) { Y[t][0] = 100 * Math.log(x[t][j]); for (int k = 0; k <= order; k++) X[t][k] = Math.pow(2.0 * t / (T - 1) - 1, k); }
+        double[][] e = La.ols(X, Y).res(), y = La.copy(x); for (int t = 0; t < T; t++) y[t][j] = e[t][0];
+        return new QData(y, names, time);
+    }
+
+    /** Changes one series with a formula of your own, for example apply("pi", v -> 100 * Math.log(1 + v / 100)). */
+    public QData apply(String name, java.util.function.DoubleUnaryOperator f) {
+        int j = index(name); double[][] y = La.copy(x); for (double[] r : y) r[j] = f.applyAsDouble(r[j]);
+        return new QData(y, names, time);
+    }
+
     QData complete() {
         List<double[]> r = new ArrayList<>(); List<Double> t = new ArrayList<>();
         for (int i = 0; i < x.length; i++) { boolean ok = true; for (double v : x[i]) ok &= Double.isFinite(v); if (ok) { r.add(x[i]); t.add(time[i]); } }

@@ -26,14 +26,15 @@ public final class QDsge {
     final int[] decides;                         // variable decided by an equation, or -1
     final String[] who; final Formula[] weight;
     final int n, m;
+    QBeliefs beliefs;                            // null: rational expectations
     private double[] warm;
     private Sol sol;
 
-    /** x(t) = P x(t-1) + Q shocks + R quantum spreads. */
-    record Sol(double[] ss, double[][] P, double[][] Q, double[][] R) {}
+    /** x(t) = P x(t-1) + Q shocks + R quantum spreads + K belief gap. */
+    record Sol(double[] ss, double[][] P, double[][] Q, double[][] R, double[] K) {}
 
     private QDsge(QDsge o, double[] p) {
-        name = o.name; vars = o.vars; shocks = o.shocks; pars = o.pars; par = p; start.putAll(o.start); eq = o.eq; text = o.text; decides = o.decides; who = o.who; weight = o.weight; n = o.n; m = o.m; warm = o.warm;
+        name = o.name; vars = o.vars; shocks = o.shocks; pars = o.pars; par = p; start.putAll(o.start); eq = o.eq; text = o.text; decides = o.decides; who = o.who; weight = o.weight; n = o.n; m = o.m; warm = o.warm; beliefs = o.beliefs;
     }
 
     private QDsge(String name, String variables, String shocks, String parameters, String equations) {
@@ -96,6 +97,16 @@ public final class QDsge {
     int varIndex(String s) { int i = Arrays.asList(vars).indexOf(s); if (i < 0) throw new IllegalArgumentException("quantum: there is no variable " + s + ". There are: " + String.join(", ", vars) + "."); return i; }
     public double parameter(String s) { return par[parIndex(s)]; }
 
+    /**
+     * Quantum beliefs. People weigh two scenarios for a variable of next period: high and low, a distance gap above and below the forecast of the
+     * ordinary model. See {@link QBeliefs}. Example, where gap, lam and q are parameters of the model:
+     * {@code m.beliefs("pi: signal pi, gap gap, strength lam, clarity 0.75, interference q")}
+     */
+    public QDsge beliefs(String text) { QDsge q = new QDsge(this, par); q.beliefs = QBeliefs.of(q, text); q.sol = null; return q; }
+    /** The same model with rational expectations. */
+    public QDsge withoutBeliefs() { QDsge q = new QDsge(this, par); q.beliefs = null; return q; }
+    int nu() { return Arrays.asList(pars).indexOf("nu"); }
+
     // ------------------------------------------------------------------ the stationary path
 
     private double[] point(double[] ss) { double[] x = new double[3 * n + m + par.length]; for (int s = 0; s < 3; s++) System.arraycopy(ss, 0, x, s * n, n); System.arraycopy(par, 0, x, 3 * n + m, par.length); return x; }
@@ -146,7 +157,8 @@ public final class QDsge {
             for (int k = 0; k < n; k++) R[k][c] = M[k][i] * own * sp;
             c++;
         }
-        return sol = new Sol(ss, P, Q, R);
+        double[] K = beliefs == null ? null : La.col(La.scale(La.mul(M, F), -1), beliefs.about);
+        return sol = new Sol(ss, P, Q, R, K);
     }
 
     private static boolean shrinks(double[][] a) {
@@ -185,6 +197,7 @@ public final class QDsge {
         QTable t = new QTable("Quantum DSGE model: " + name).decimals(3).fact("hbar", Out.f(hb, 4)).fact("sources", m + " shocks" + (hb > 0 ? " and the quantum spread of " + deciders() + " decisions" : ""));
         StringBuilder e = new StringBuilder(); for (int i = 0; i < n; i++) e.append(who[i] != null ? vars[decides[i]] + " by " + who[i] + ":  " : "").append(text[i]).append(i < n - 1 ? "\n" : "");
         t.print("Equations", e.toString());
+        if (beliefs != null) t.print("Beliefs", beliefs.describe(this));
         t.head("decision", "by", "weight", "spread");
         double[] x = point(s.ss);
         for (int i = 0; i < n; i++) if (decides[i] >= 0) { double w = weight[i].eval(x, -1)[0]; t.row(vars[decides[i]], who[i], w, Math.sqrt(hb / w)); }
@@ -206,15 +219,18 @@ public final class QDsge {
     static double[][][] rows(double[][][] r, int[] ix) { double[][][] o = new double[r.length][ix.length][]; for (int h = 0; h < r.length; h++) for (int i = 0; i < ix.length; i++) o[h][i] = r[h][ix[i]]; return o; }
 
     /** Responses to the shocks and to the quantum spreads: irf(20, "y pi r"). */
-    public QTable irf(int h, String variables) { return QChart.irf("Impulse responses: " + name, "hbar = " + Out.f(parameter("hbar"), 4), QData.words(variables), sources(), rows(response(h), pick(variables)), null, "deviations from the steady state."); }
+    public QTable irf(int h, String variables) { if (beliefs != null) throw new IllegalStateException("quantum: with beliefs the response depends on the start. Use policy(shock, size, periods, variables, starts...)."); return QChart.irf("Impulse responses: " + name, "hbar = " + Out.f(parameter("hbar"), 4), QData.words(variables), sources(), rows(response(h), pick(variables)), null, "deviations from the steady state."); }
 
     /** Which part of the movement comes from the shocks, and which from the quantum spread of decisions? */
-    public QTable varianceDecomposition(int h, String variables) { return QChart.shares("Variance decomposition: " + name, QData.words(variables), sources(), rows(response(h - 1), pick(variables)), h); }
+    public QTable varianceDecomposition(int h, String variables) { linear(); return QChart.shares("Variance decomposition: " + name, QData.words(variables), sources(), rows(response(h - 1), pick(variables)), h); }
 
-    public QTable energies() { return QVar.energies("Energy levels: " + name, QVar.modes(solved().P)); }
+    private void linear() { if (beliefs != null) throw new IllegalStateException("quantum: this needs a linear model. Use withoutBeliefs(), or policy(...) and simulate(...) with beliefs."); }
+
+    public QTable energies() { linear(); return QVar.energies("Energy levels: " + name, QVar.modes(solved().P)); }
 
     /** The propagator E x(t) x(t-h)' of the variables, lags 0..h. */
     public double[][][] propagator(int h, String variables) {
+        linear();
         Sol s = solved(); int[] ix = pick(variables); double[][] g = lyapunov(s.P, La.mul(impact(s), La.t(impact(s)))); double[][][] r = new double[h + 1][ix.length][ix.length];
         for (int k = 0; k <= h; k++) { for (int i = 0; i < ix.length; i++) for (int j = 0; j < ix.length; j++) r[k][i][j] = g[ix[i]][ix[j]]; g = La.mul(s.P, g); }
         return r;
@@ -229,8 +245,38 @@ public final class QDsge {
     /** Draws a history of the model. */
     public QData simulate(int periods, String variables, long seed) {
         Sol s = solved(); double[][] b = impact(s); int[] ix = pick(variables); Random rnd = new Random(seed); double[] x = new double[n]; double[][] y = new double[periods][ix.length];
-        for (int t = -200; t < periods; t++) { double[] e = new double[b[0].length]; for (int i = 0; i < e.length; i++) e[i] = rnd.nextGaussian(); double[] u = La.mul(b, e); x = La.mul(s.P, x); for (int i = 0; i < n; i++) x[i] += u[i]; if (t >= 0) for (int i = 0; i < ix.length; i++) y[t][i] = s.ss[ix[i]] + x[ix[i]]; }
+        for (int t = -200; t < periods; t++) { double[] e = new double[b[0].length]; for (int i = 0; i < e.length; i++) e[i] = draw(rnd); double[] u = La.mul(b, e); double z = belief(s, x); x = La.mul(s.P, x); for (int i = 0; i < n; i++) x[i] += u[i] + (s.K == null ? 0 : s.K[i] * z); if (t >= 0) for (int i = 0; i < ix.length; i++) y[t][i] = s.ss[ix[i]] + x[ix[i]]; }
         return new QData(y, QData.words(variables), null);
+    }
+
+    /** The belief gap that follows from last period's x, without its value at rest. */
+    private double belief(Sol s, double[] last) { return s.K == null ? 0 : beliefs.gapAt(this, last[beliefs.signal]) - beliefs.gapAt(this, 0); }
+
+    /** A shock with standard deviation 1: normal, or Student t when the model has a parameter nu. */
+    private double draw(Random r) {
+        double g = r.nextGaussian(); int i = nu(); if (i < 0 || par[i] > 500) return g;
+        double nu = par[i], c = 2 * new org.hipparchus.distribution.continuous.GammaDistribution(nu / 2, 1).inverseCumulativeProbability(r.nextDouble());
+        return g * Math.sqrt((nu - 2) / c);
+    }
+
+    /**
+     * What a shock does when the economy starts from different situations. A start is written "name: pi = 5" and gives values of variables last
+     * period, in deviation from the steady state. The response is the path with the shock minus the path without it. size is in standard deviations of the shock.
+     */
+    public QTable policy(String shock, double size, int h, String variables, String... starts) {
+        int sh = Arrays.asList(shocks).indexOf(shock); if (sh < 0) throw new IllegalArgumentException("quantum: there is no shock " + shock + ". There are: " + String.join(", ", shocks) + ".");
+        String[] vs = QData.words(variables), nm = new String[Math.max(1, starts.length)]; int[] ix = pick(variables); double[][][] r = new double[h + 1][ix.length][nm.length]; Sol s = solved();
+        for (int a = 0; a < nm.length; a++) {
+            double[] x0 = new double[n]; nm[a] = "at rest";
+            if (starts.length > 0) { String t = starts[a]; int c = t.indexOf(':'); nm[a] = c >= 0 ? t.substring(0, c).strip() : t.strip(); for (String e : t.substring(c + 1).split(",")) if (!e.isBlank()) { String[] kv = e.split("="); if (kv.length != 2) throw new IllegalArgumentException("quantum: write a start as name: pi = 5, not: " + t); x0[varIndex(kv[0].strip())] = Double.parseDouble(kv[1].strip()); } }
+            double[] u = x0.clone(), w = x0.clone();
+            for (int t = 0; t <= h; t++) {
+                double zu = belief(s, u), zw = belief(s, w); u = La.mul(s.P, u); w = La.mul(s.P, w);
+                for (int i = 0; i < n; i++) { if (s.K != null) { u[i] += s.K[i] * zu; w[i] += s.K[i] * zw; } if (t == 0) u[i] += size * s.Q[i][sh]; }
+                for (int i = 0; i < ix.length; i++) r[t][i][a] = u[ix[i]] - w[ix[i]];
+            }
+        }
+        return QChart.policy("Effect of " + shock + " from different starts: " + name, vs, nm, r);
     }
 
     /** Compares the correlators of the model with those of a quantum VAR of the same series. */
@@ -259,8 +305,40 @@ public final class QDsge {
     /** Log likelihood of data whose columns have names of variables: the sum over all hidden paths. Means are taken out of the data. */
     public double logLik(QData d) { return like(La.center(d.x), pick(String.join(" ", d.names))); }
 
+    /** Quarters (or years) at the start that only set the hidden states when shocks are read off the data. */
+    static final int FIRST = 4;
+
+    /**
+     * Likelihood when there are as many shocks as series, so that the shocks can be read off the data. Used with beliefs and with Student t shocks (parameter nu;
+     * nu = 1000 is normal). The first dates set the hidden states. The average belief gap goes into the mean, which is taken out of the data.
+     */
+    private double exact(Sol s, double[][] y, int[] ix) {
+        int k = ix.length, N = y.length; if (m != k || par[parIndex("hbar")] > 0) throw new IllegalArgumentException("quantum: with beliefs or nu, the model needs as many shocks as series (" + k + ") and hbar = 0. It has " + m + " shocks.");
+        double nu = nu() < 0 ? 1000 : par[nu()]; if (!(nu > 2.05)) return Double.NEGATIVE_INFINITY;
+        double[] b = new double[N];
+        if (s.K != null) {
+            int g = -1; for (int i = 0; i < k; i++) if (ix[i] == beliefs.signal) g = i;
+            if (g < 0) throw new IllegalArgumentException("quantum: the signal " + vars[beliefs.signal] + " of the beliefs must be one of the series.");
+            double av = 0; for (int t = 1; t < N; t++) { b[t] = beliefs.gapAt(this, y[t - 1][g]); if (Double.isNaN(b[t])) return Double.NEGATIVE_INFINITY; av += b[t] / (N - 1); }
+            for (int t = 1; t < N; t++) b[t] -= av;
+        }
+        double[][] Z = new double[k][]; for (int i = 0; i < k; i++) Z[i] = s.Q[ix[i]]; double[][] W = La.invOrNull(Z); if (W == null) return Double.NEGATIVE_INFINITY;
+        double ld = La.logdet(La.mul(Z, La.t(Z))) / 2; if (!Double.isFinite(ld)) return Double.NEGATIVE_INFINITY;
+        double c = org.hipparchus.special.Gamma.logGamma((nu + 1) / 2) - org.hipparchus.special.Gamma.logGamma(nu / 2) - 0.5 * Math.log(Math.PI * (nu - 2)), ll = 0;
+        double[] x = new double[n], v = new double[k];
+        for (int t = 0; t < N; t++) {
+            x = La.mul(s.P, x); if (s.K != null) for (int i = 0; i < n; i++) x[i] += s.K[i] * b[t];
+            for (int i = 0; i < k; i++) v[i] = y[t][i] - x[ix[i]];
+            double[] e = La.mul(W, v), q = La.mul(s.Q, e); for (int i = 0; i < n; i++) x[i] += q[i];
+            if (t < FIRST) continue;
+            ll -= ld; for (double u : e) ll += c - (nu + 1) / 2 * Math.log1p(u * u / (nu - 2));
+        }
+        return Double.isNaN(ll) ? Double.NEGATIVE_INFINITY : ll;
+    }
+
     double like(double[][] y, int[] ix) {
         Sol s = trySolve(); if (s == null) return Double.NEGATIVE_INFINITY;
+        if (beliefs != null || nu() >= 0) return exact(s, y, ix);
         double[][] B = impact(s), V = La.mul(B, La.t(B)), C = lyapunov(s.P, V), Pt = La.t(s.P); int k = ix.length;
         double[] x = new double[n]; double ll = 0, ld = 0; double[][] Si = null, K = null; boolean fixed = false;
         for (double[] o : y) {

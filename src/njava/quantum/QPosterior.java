@@ -17,6 +17,9 @@ public final class QPosterior {
     /** Log marginal likelihood (Laplace approximation at the mode). */
     public final double logMarginal;
     public final double acceptance;
+    /** Log marginal likelihood from the draws (modified harmonic mean of Geweke). */
+    public final double logMarginalDraws;
+    private final double[][] zd;                 // draws on the whole line, with the log posterior kernel last
     final double[] mode, rhat;
     private final Prior[] pr; private final int[] ix; private final QDsge base; private final int nDraws; private final long seed;
 
@@ -81,11 +84,25 @@ public final class QPosterior {
         mode = xs(zm);
         double[] zf = zm; double[][] L = La.chol(S); double[] rate = new double[2];
         double[][][] ch = IntStream.range(0, 2).parallel().mapToObj(c -> chain(zf, L, y, obs, new Random(seed * 7919 + c), rate, c)).toArray(double[][][]::new);
-        acceptance = (rate[0] + rate[1]) / 2; draws = La.rbind(ch[0], ch[1]);
+        acceptance = (rate[0] + rate[1]) / 2; zd = La.rbind(ch[0], ch[1]); draws = new double[zd.length][]; for (int i = 0; i < zd.length; i++) draws[i] = xs(Arrays.copyOf(zd[i], k)); logMarginalDraws = geweke(zd, k);
         rhat = new double[k]; int N = ch[0].length;
+        for (double[][] h : ch) for (int i = 0; i < N; i++) h[i] = xs(Arrays.copyOf(h[i], k));
         for (int j = 0; j < k; j++) { double m0 = njava.Stats.mean(La.col(ch[0], j)), m1 = njava.Stats.mean(La.col(ch[1], j)), w = (njava.Stats.var(La.col(ch[0], j)) + njava.Stats.var(La.col(ch[1], j))) / 2; rhat[j] = Math.sqrt((N - 1.0) / N + (m0 - m1) * (m0 - m1) / 2 / w); }
         double[] med = new double[k]; for (int j = 0; j < k; j++) med[j] = La.quantile(La.col(draws, j), 0.5);
         QDsge at = q.with(ix, med); model = at.trySolve() != null ? at : q.with(ix, mode);
+    }
+
+    static double geweke(double[][] z, int k) {
+        int N = z.length; double[][] w = new double[N][]; for (int i = 0; i < N; i++) w[i] = Arrays.copyOf(z[i], k);
+        double[] mu = La.means(w); double[][] l = La.chol(La.cov(w)); if (l == null) return Double.NaN; double ld = 0; for (int i = 0; i < k; i++) ld += Math.log(l[i][i]);
+        double[] taus = {0.5, 0.7, 0.9}; double sum = 0;
+        for (double tau : taus) {
+            double cut = new org.hipparchus.distribution.continuous.GammaDistribution(k / 2.0, 2).inverseCumulativeProbability(tau);
+            double[] v = new double[N]; double mx = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < N; i++) { double[] d = w[i].clone(); for (int j = 0; j < k; j++) d[j] -= mu[j]; d = La.fsolve(l, d); double q = La.dot(d, d); v[i] = q > cut ? Double.NEGATIVE_INFINITY : -0.5 * k * Math.log(2 * Math.PI) - ld - 0.5 * q - Math.log(tau) - z[i][k]; mx = Math.max(mx, v[i]); }
+            double s = 0; for (double a : v) s += Math.exp(a - mx); sum -= mx + Math.log(s / N);
+        }
+        return sum / taus.length;
     }
 
     private static double[][] finite(double[][] h) { for (double[] r : h) for (int j = 0; j < r.length; j++) if (!Double.isFinite(r[j])) r[j] = 0; return h; }
@@ -105,7 +122,7 @@ public final class QPosterior {
             double[] e = new double[k], w = z.clone(); for (int i = 0; i < k; i++) e[i] = rnd.nextGaussian(); e = La.mul(L, e); for (int i = 0; i < k; i++) w[i] += sc * e[i];
             double g = target(w, y, obs); if (Math.log(rnd.nextDouble()) < g - f) { z = w; f = g; win++; if (t >= cut) acc++; }
             if (t < cut && t % 100 == 99) { sc *= win > 35 ? 1.2 : win < 18 ? 0.8 : 1; win = 0; }
-            if (t >= cut) out[t - cut] = xs(z);
+            if (t >= cut) { out[t - cut] = Arrays.copyOf(z, k + 1); out[t - cut][k] = f; }
         }
         rate[c] = (double) acc / out.length; return out;
     }
@@ -134,6 +151,35 @@ public final class QPosterior {
             .read("the log Bayes factor is " + Out.f(bf, 2) + ": " + (bf > 3 ? "strong evidence for" : bf > 1 ? "some evidence for" : bf > -1 ? "no clear evidence for or against" : bf > -3 ? "some evidence against" : "strong evidence against") + " quantum spread.\nThe marginal likelihoods are Laplace approximations.");
     }
 
+    /**
+     * Four versions of the model on the same data with the same priors: rational expectations with normal shocks, the same with Student t shocks, beliefs with ordinary
+     * probability, and beliefs with interference. Only the last two rows differ by the interference alone.
+     */
+    public QTable beliefsTest() {
+        if (base.beliefs == null) throw new IllegalStateException("quantum: the model has no beliefs.");
+        QBeliefs b = base.beliefs; int q = at(b.qName); at(b.gapName); int nu = at("nu");
+        Prior[] cl = drop(Set.of(b.qName)), re = drop(b.used); Set<String> nn = new HashSet<>(b.used); nn.add("nu"); Prior[] no = drop(nn);
+        QDsge plain = base.withoutBeliefs();
+        QPosterior c = new QPosterior(base.with(b.qName + " = 0"), data, cl, nDraws, seed), t = new QPosterior(plain, data, re, nDraws, seed), g = new QPosterior(plain.with("nu = 1000"), data, no, nDraws, seed);
+        double sd = savageDickey(q);
+        QTable r = new QTable("Do the data want quantum beliefs?").decimals(2).fact("data", data.span()).fact("method", "same data and priors; marginal likelihoods from the draws")
+            .head("expectations", "shocks", "log marginal likelihood", "Laplace").row("rational", "normal", g.logMarginalDraws, g.logMarginal).row("rational", "Student t", t.logMarginalDraws, t.logMarginal)
+            .row("beliefs, ordinary probability", "Student t", c.logMarginalDraws, c.logMarginal).row("beliefs, interference", "Student t", logMarginalDraws, logMarginal)
+            .put("shocks", t.logMarginalDraws - g.logMarginalDraws).put("beliefs", c.logMarginalDraws - t.logMarginalDraws).put("interference", logMarginalDraws - c.logMarginalDraws).put("interference, second method", sd);
+        double bi = logMarginalDraws - c.logMarginalDraws, bb = c.logMarginalDraws - t.logMarginalDraws;
+        return r.read("fat-tailed shocks add " + Out.f(t.logMarginalDraws - g.logMarginalDraws, 2) + " to the log marginal likelihood.").read("beliefs that lean with the signal add " + Out.f(bb, 2) + ": " + says(bb) + " them.")
+            .read("interference adds " + Out.f(bi, 2) + " (second method, density at zero: " + Out.f(sd, 2) + "): " + (says(bi).equals(says(sd)) ? says(bi) : "the two methods disagree, so no clear evidence for or against") + " it.");
+    }
+
+    private static String says(double bf) { return bf > 3 ? "strong evidence for" : bf > 1 ? "some evidence for" : bf > -1 ? "no clear evidence for or against" : bf > -3 ? "some evidence against" : "strong evidence against"; }
+    private Prior[] drop(Set<String> out) { return Arrays.stream(pr).filter(p -> !out.contains(p.name)).toArray(Prior[]::new); }
+
+    /** Log Bayes factor for parameter j against its value 0, from the prior and posterior density at 0 (Savage and Dickey). */
+    private double savageDickey(int j) {
+        double[] v = La.col(draws, j); double bw = 1.06 * njava.Stats.sd(v) * Math.pow(v.length / 20.0, -0.2), s = 0; for (double x : v) s += Math.exp(-0.5 * x * x / bw / bw) / (bw * Math.sqrt(2 * Math.PI) * v.length);
+        return pr[j].log(0) - Math.log(s);
+    }
+
     /** Impulse responses: posterior median and 90% range. */
     public QTable irf(int h, String variables) {
         int B = Math.min(400, draws.length); int[] v = base.pick(variables); List<double[][][]> all = new ArrayList<>();
@@ -143,16 +189,20 @@ public final class QPosterior {
     }
 
     /** Prior (grey) and posterior of every parameter. */
-    public njava.Plot.Figure plot() {
+    public njava.Plot.Figure plot() { return plot(String.join(" ", Arrays.copyOf(names, Math.min(12, names.length)))); }
+
+    /** The same picture for the parameters you name, for example plot("gap lam q"). */
+    public njava.Plot.Figure plot(String parameters) {
         List<org.knowm.xchart.XYChart> l = new ArrayList<>(); int G = 80;
-        for (int j = 0; j < Math.min(12, names.length); j++) {
+        for (String one : QData.words(parameters)) {
+            int j = Arrays.asList(names).indexOf(one); if (j < 0) throw new IllegalArgumentException("quantum: " + one + " was not estimated. There are: " + String.join(", ", names) + ".");
             double[] v = La.col(draws, j); double sd = njava.Stats.sd(v), lo = La.quantile(v, 0.001) - sd, hi = La.quantile(v, 0.999) + sd, bw = 1.06 * sd * Math.pow(v.length / 10.0, -0.2);
             if (!pr[j].type.equals("normal")) lo = Math.max(lo, pr[j].lo() + 1e-6); if (pr[j].boxed()) hi = Math.min(hi, pr[j].hi() - 1e-6);
             double[] x = new double[G], a = new double[G], b = new double[G];
             for (int i = 0; i < G; i++) { x[i] = lo + (hi - lo) * i / (G - 1); b[i] = Math.exp(pr[j].log(x[i])); for (int s = 0; s < v.length; s += 5) a[i] += Math.exp(-0.5 * Math.pow((x[i] - v[s]) / bw, 2)); a[i] *= 5 / (v.length * bw * Math.sqrt(2 * Math.PI)); }
             double top = 1.3 * Arrays.stream(a).max().orElse(1); for (int i = 0; i < G; i++) b[i] = Math.min(b[i], top);
             var c = QChart.panel(names[j], "", ""); QChart.line(c, "prior", x, b, njava.Plot.GREY, 1.5f); QChart.line(c, "posterior", x, a, njava.Plot.BLUE, 2f);
-            c.getStyler().setXAxisDecimalPattern("0.###"); c.getStyler().setLegendVisible(j == 0); if (j == 0) njava.Plot.compactLegend(c, org.knowm.xchart.style.Styler.LegendPosition.InsideNE); l.add(c);
+            c.getStyler().setXAxisDecimalPattern("0.###"); c.getStyler().setLegendVisible(l.isEmpty()); if (l.isEmpty()) njava.Plot.compactLegend(c, org.knowm.xchart.style.Styler.LegendPosition.InsideNE); l.add(c);
         }
         return QChart.figure("Prior and posterior: " + base.name, names.length > 4 ? 3 : 2, l);
     }

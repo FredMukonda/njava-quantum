@@ -34,7 +34,11 @@ public final class Quantum {
                         m.irf(20, "y pi").show().plot()      m.varianceDecomposition(20, "y pi").show()
                         QPosterior q = m.estimate(data, priors).show();   q.plot();   q.quantumOrClassical().show()
                         q.model.compare(v, 12).show().plot()
+            beliefs     m = m.beliefs("pi: signal pi, gap gap, strength lam, clarity 0.75, interference q")
+                        m.policy("e_z", 1, 8, "r y pi", "high: pi = 10", "low: pi = -10").show().plot()
+                        q.beliefsTest().show()     needs priors for gap, q and nu (fat tails)
             examples    example("quantum", "quantum_var")    quantum_potential    quantum_dsge
+                        quantum_beliefs    quantum_zambia_policy
 
             Everything runs on an ordinary computer. "Quantum" is the mathematics, not the machine.""");
     }

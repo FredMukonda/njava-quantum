@@ -8,3 +8,5 @@
     m.with("hbar = 0");   m.irf(20, "y pi").show().plot();   m.varianceDecomposition(20, "y pi").show();   m.simulate(200, "y pi", 1)
     QPosterior q = m.estimate(data, "sigma ~ gamma(1.5, 0.4); hbar ~ gamma(0.02, 0.02)").show();   q.plot();   q.irf(16, "y pi").plot()
     q.quantumOrClassical().show();   q.model.compare(v, 12).show().plot()
+    m.beliefs("pi: signal pi, gap gap, strength lam, clarity 0.75, interference q")          quantum beliefs about pi(+1); a parameter nu gives fat tails
+    m.policy("e_z", 1, 8, "r y pi", "high: pi = 10", "low: pi = -10").show().plot();   q.beliefsTest().show();   q.plot("gap lam q")

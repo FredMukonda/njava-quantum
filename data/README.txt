@@ -3,3 +3,8 @@ zambia_1966_2024.csv   Zambia, 1966 to 2024: growth of GDP (%), inflation (GDP d
                        The exchange rate of 1966 to 1971 is divided by 1000: the source has not changed those years to the new kwacha of 2013.
 us_1947_2004.csv       United States, 1947Q3 to 2004Q4: the data of Smets and Wouters (American Economic Review, 2007): growth of consumption,
                        investment, output and wages, hours, inflation and the federal funds rate, percent per quarter
+us_1959_2026.csv       United States, 1959Q2 to 2026Q3: volume of GDP (index), inflation (GDP deflator, 100 times the log change, percent per
+                       quarter) and the overnight interbank rate (percent per quarter). OECD, Quarterly National Accounts and Financial Market
+                       statistics, read through sdmx.oecd.org. Licence CC BY 4.0. The deflator is computed from the volume and current price series.
+zambia_policy.csv      Zambia, 1978 to 2020, yearly: GDP (billion US dollars of 2015), inflation (GDP deflator, %), lending rate (%)
+                       World Bank, World Development Indicators, NY.GDP.MKTP.KD, NY.GDP.DEFL.KD.ZG, FR.INR.LEND. Licence CC BY 4.0.

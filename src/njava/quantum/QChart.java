@@ -64,6 +64,28 @@ final class QChart {
         return t;
     }
 
+    /** One panel for each variable, one line for each start. */
+    static QTable policy(String title, String[] vars, String[] starts, double[][][] r) {
+        int H = r.length - 1; String[] hd = new String[starts.length + 2]; hd[0] = "variable"; hd[1] = "period"; System.arraycopy(starts, 0, hd, 2, starts.length);
+        QTable t = new QTable(title).decimals(3).fact("numbers", "path with the shock minus path without it").head(hd);
+        for (int i = 0; i < vars.length; i++) {
+            double[][] m = new double[H + 1][];
+            for (int h = 0; h <= H; h++) { m[h] = r[h][i]; if (h > 4 && h % 4 != 0 && h != H) continue; Object[] w = new Object[hd.length]; w[0] = h == 0 ? vars[i] : ""; w[1] = h; for (int a = 0; a < starts.length; a++) w[a + 2] = r[h][i][a]; t.row(w); }
+            t.put(vars[i], m);
+        }
+        t.chart = () -> {
+            List<XYChart> l = new ArrayList<>(); double[] x = steps(0, H + 1);
+            for (int i = 0; i < vars.length; i++) {
+                XYChart c = panel(vars[i], "", ""); zero(c, 0, H);
+                for (int a = 0; a < Math.min(COLORS.length, starts.length); a++) line(c, starts[a], x, pick(r, i, a), COLORS[a], 2f);
+                c.getStyler().setXAxisDecimalPattern("0"); c.getStyler().setLegendVisible(i == 0); if (i == 0) Plot.compactLegend(c, Styler.LegendPosition.InsideNE);
+                l.add(c);
+            }
+            return figure(title, vars.length <= 3 ? vars.length : 2, l);
+        };
+        return t;
+    }
+
     static double[] pick(double[][][] r, int i, int j) { double[] v = new double[r.length]; for (int h = 0; h < v.length; h++) v[h] = r[h][i][j]; return v; }
 
     static QTable shares(String title, String[] vars, String[] src, double[][][] r, int h) {
