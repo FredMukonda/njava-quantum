@@ -46,7 +46,7 @@ public final class QData {
         return new QData(x, nm, time).complete();
     }
 
-    /** Reads a csv file: a full path, or the name of a file that comes with the package. A first column year or quarter (1984Q1) gives the time. */
+    /** Reads a csv file: a full path, or the name of a file that comes with the package. A first column year, quarter (1984Q1) or month (1984M01) gives the time. */
     public static QData read(String file) {
         try {
             Path p = Path.of(file);
@@ -56,12 +56,12 @@ public final class QData {
             List<String> l = new ArrayList<>(Files.readAllLines(p));
             l.removeIf(String::isBlank);
             String[] h = l.get(0).replace("\"", "").replace("\ufeff", "").split(",");
-            int from = h[0].equalsIgnoreCase("year") || h[0].equalsIgnoreCase("quarter") ? 1 : 0;
+            int from = h[0].equalsIgnoreCase("year") || h[0].equalsIgnoreCase("quarter") || h[0].equalsIgnoreCase("month") ? 1 : 0;
             double[][] x = new double[l.size() - 1][h.length - from];
             double[] time = from == 1 ? new double[x.length] : null;
             for (int i = 0; i < x.length; i++) {
                 String[] r = l.get(i + 1).split(",", -1);
-                if (from == 1) time[i] = r[0].contains("Q") ? Double.parseDouble(r[0].substring(0, 4)) + (Double.parseDouble(r[0].substring(5)) - 1) / 4 : Double.parseDouble(r[0]);
+                if (from == 1) time[i] = r[0].contains("Q") ? Double.parseDouble(r[0].substring(0, 4)) + (Double.parseDouble(r[0].substring(5)) - 1) / 4 : r[0].contains("M") ? Double.parseDouble(r[0].substring(0, 4)) + (Double.parseDouble(r[0].substring(5)) - 1) / 12 : Double.parseDouble(r[0]);
                 for (int j = 0; j < x[i].length; j++) { String v = j + from < r.length ? r[j + from].strip() : ""; x[i][j] = v.isEmpty() || v.equals("NA") ? Double.NaN : Double.parseDouble(v); }
             }
             return new QData(x, Arrays.copyOfRange(h, from, h.length), time);
@@ -108,6 +108,23 @@ public final class QData {
         return new QData(y, names, Arrays.copyOfRange(time, 1, time.length));
     }
 
+    /** Replaces one series by its change on the period before. The first row is lost. */
+    public QData change(String name) {
+        int j = index(name); double[][] y = new double[x.length - 1][];
+        for (int i = 0; i < y.length; i++) { y[i] = x[i + 1].clone(); y[i][j] = x[i + 1][j] - x[i][j]; }
+        return new QData(y, names, Arrays.copyOfRange(time, 1, time.length));
+    }
+
+    /** Takes the regular season out of a quarterly or monthly series: every quarter or month gets the same average. */
+    public QData season(String name, int perYear) {
+        int j = index(name); double[][] y = La.copy(x); double[] s = new double[perYear], c = new double[perYear]; double all = 0;
+        for (int i = 0; i < y.length; i++) { int q = part(i, perYear); s[q] += y[i][j]; c[q]++; all += y[i][j] / y.length; }
+        for (int i = 0; i < y.length; i++) { int q = part(i, perYear); y[i][j] += all - s[q] / c[q]; }
+        return new QData(y, names, time);
+    }
+
+    private int part(int i, int perYear) { return (int) Math.floorMod(Math.round((time[i] - Math.floor(time[i])) * perYear), (long) perYear); }
+
     /** Gives a series another name: rename("gdp", "y"). */
     public QData rename(String from, String to) { String[] nm = names.clone(); nm[index(from)] = to; return new QData(x, nm, time); }
 
@@ -133,11 +150,15 @@ public final class QData {
 
     String span() { return x.length + " dates, " + when(time[0]) + " to " + when(time[time.length - 1]); }
 
+    String date(double t) { return when(t); }
+
     private String when(double t) {
         if (t < 1000) return String.valueOf(Math.round(t));
         double f = t - Math.floor(t);
         boolean year = true;
         for (double v : time) year &= Math.abs(v - Math.rint(v)) < 1e-9;
+        boolean month = false; for (double v : time) { double q = (v - Math.floor(v)) * 4; month |= Math.abs(q - Math.rint(q)) > 0.05; }
+        if (month && !year) { int m = (int) Math.round(t * 12); return m / 12 + "M" + (m % 12 < 9 ? "0" : "") + (m % 12 + 1); }
         return year ? String.valueOf(Math.round(t)) : (int) Math.floor(t + 1e-9) + "Q" + (int) (Math.round(f * 4) + 1);
     }
 

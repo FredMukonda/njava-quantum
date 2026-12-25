@@ -10,3 +10,5 @@
     q.quantumOrClassical().show();   q.model.compare(v, 12).show().plot()
     m.beliefs("pi: signal pi, gap gap, strength lam, clarity 0.75, interference q")          quantum beliefs about pi(+1); a parameter nu gives fat tails
     m.policy("e_z", 1, 8, "r y pi", "high: pi = 10", "low: pi = -10").show().plot();   q.beliefsTest().show();   q.plot("gap lam q")
+    QOpen o = qopen(data, 1, "kwacha inflation").show();   o.world(12).show();   o.partialTrace().show()          home against the world: the other series of the data
+    o.links().show();   o.rolling(40).show().plot()          QData: change("usrate"), growth("copper"), season("cpi", 4)

@@ -115,4 +115,25 @@ QPosterior bp = bsim.estimate(bsim.simulate(3000, "y pi r", 12), "gap ~ gamma(0.
 check("QBeliefs: gap, strength and interference are found in long simulated data", inb && Stats.quantile(bp.draws("q"), .05) > 0);
 QTable btt = bp.beliefsTest().show();
 check("QBeliefs: interference is detected when it is there, by both methods", btt.value("interference") > 3 && btt.value("interference, second method") > 3);
+// ----- open quantum systems
+int NT = 40000; Random wr = new Random(5); double[] ww = new double[NT], hh = new double[NT]; for (int t = 0; t < NT; t++) { ww[t] = wr.nextGaussian(); hh[t] = (t > 0 ? .6 * ww[t - 1] : 0) + .3 * ww[t] + wr.nextGaussian(); }
+QOpen op = qopen(QData.of("w h", ww, hh), 1, "h").paths(20, 1); QTable ot = op.table(), pt = op.partialTrace();
+check("QOpen: information from the past and from the same period (closed form)", near(pt.value("to home"), .5 * Math.log(1 + .36 / 1.09), .01) && near(pt.value("same period"), .5 * Math.log(1.09), .01));
+check("QOpen: the parts add up to the information of the whole path", near(pt.value("total"), ot.value("information rate"), 1e-9));
+check("QOpen: share of the world in the forecast variance (closed form)", near(op.world(5).get("shares")[0][1], 100 * .45 / 1.45, 1));
+check("QOpen: errors before and after the partial trace (closed form)", near(pt.get("errors")[0][0], Math.sqrt(1.45), .015) && near(pt.get("errors")[0][1], Math.sqrt(1.09), .015) && near(pt.get("errors")[0][2], 1, .015));
+double cr = Math.sqrt(ot.value("R-sq h")); int GN = 161; double gs = 12.0 / (GN - 1); double[][] psi = new double[GN][GN]; for (int i = 0; i < GN; i++) for (int j = 0; j < GN; j++) { double a = -6 + gs * i, b = -6 + gs * j; psi[i][j] = Math.sqrt(Math.exp(-(a * a - 2 * cr * a * b + b * b) / (2 * (1 - cr * cr))) / (2 * Math.PI * Math.sqrt(1 - cr * cr)) * gs * gs); }
+// the partial trace itself, on a grid: rho(h, h') = sum over w of psi(h, w) psi(h', w)
+double[][] rho = new double[GN][GN]; for (int i = 0; i < GN; i++) for (int k = 0; k < GN; k++) for (int j = 0; j < GN; j++) rho[i][k] += psi[i][j] * psi[k][j];
+double diagOff = 0; for (int i = 0; i < GN; i++) { double a = -6 + gs * i; diagOff = Math.max(diagOff, Math.abs(rho[i][i] / gs - Math.exp(-a * a / 2) / Math.sqrt(2 * Math.PI))); }
+double vonN = 0, tr2 = 0; for (double v : new org.hipparchus.linear.EigenDecompositionSymmetric(org.hipparchus.linear.MatrixUtils.createRealMatrix(rho)).getEigenvalues()) if (v > 1e-14) { vonN -= v * Math.log(v); tr2 += v * v; }
+check("QOpen: the diagonal of the density matrix of home is the ordinary distribution", diagOff < 1e-8);
+check("QOpen: entropy as from the eigenvalues of the density matrix on a grid", near(vonN, ot.value("entropy h"), 1e-6) && near(tr2, Math.sqrt(1 - cr * cr), 1e-6));
+double[][] lk = op.links().get("links"); check("QOpen: negativity of a pure pair is atanh of the correlation", near(lk[0][2], .5 * Math.log((1 + lk[0][0]) / (1 - lk[0][0])), 1e-9));
+QData zw = QData.read("zambia_world.csv").growth("copper").change("usrate").change("china").growth("kwacha").growth("cpi").between(2010.25, 2026.5).season("cpi", 4);
+double[] cps = zw.col("cpi"); double q1 = 0, q3 = 0; int c1 = 0, c3 = 0; for (int i = 0; i < cps.length; i++) { double f = zw.time[i] - Math.floor(zw.time[i]); if (f < .1) { q1 += cps[i]; c1++; } if (f > .4 && f < .6) { q3 += cps[i]; c3++; } }
+check("QData: change, growth and season on the world data", cps.length == 66 && near(q1 / c1, q3 / c3, 1e-10));
+check("QOpen: the small economy does not move the world", qopen(zw, 1, "kwacha cpi").paths(20, 1).partialTrace().value("to world") < 1e-9 && qopen(zw, 1, "kwacha cpi", false).paths(20, 1).partialTrace().value("to world") > .01);
+QTable rl = qopen(zw, 1, "kwacha cpi").rolling(40); check("QOpen: entropy ranks the windows as mutual information does", rl.value("rank correlation") > .95);
+check("QData: months", QData.read("zambia_world_monthly.csv").toString().contains("1992M01 to 2026M08"));
 System.out.println(done - failed + " of " + done + " checks passed.");

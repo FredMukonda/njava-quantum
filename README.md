@@ -16,6 +16,7 @@ example("quantum", "quantum_potential"); // Zambia: inflation in a potential
 example("quantum", "quantum_dsge");      // US: a New Keynesian model with hbar estimated
 example("quantum", "quantum_beliefs");   // US: do people's beliefs interfere?
 example("quantum", "quantum_zambia_policy"); // Zambia: a rise in the lending rate when beliefs interfere
+example("quantum", "quantum_zambia_world"); // how closely are the kwacha and inflation tied to the world?
 ```
 
 ## The quantum VAR
@@ -112,13 +113,51 @@ The idea of a DSGE model with interfering scenarios is from S. A. Zenagui, *Inte
 here are different: scenarios have values, the chances add to 1, the ordinary model is nested, and all versions may have the same fat-tailed shocks.
 The two-path interference formula is the usual one of quantum models of judgement (Busemeyer and Bruza, *Quantum Models of Cognition and Decision*).
 
+## A small open economy as an open quantum system
+
+```java
+QOpen o = qopen(data, 1, "kwacha inflation").show();     // home; the other series of the data are the world, which home does not move
+o.world(12).show();   o.partialTrace().show();   o.links().show();   o.rolling(40).show().plot();
+```
+
+Home and the world together are in the pure state whose squared wave function is the distribution of a VAR. The partial trace over the world (Hall,
+*Quantum Theory for Mathematicians*, chapter 19) leaves the density matrix of home. It is mixed when home is tied to the world, and its von Neumann
+entropy measures the tie. `show` gives entropy and purity at one date and per period of the whole path, `world` the ordinary share of the forecast
+variance that comes from the world, `partialTrace` what is lost when only home's own past is known, `links` the pairs, and `rolling` the tie over time.
+P-values and the columns "by chance" come from simulated histories in which home and the world are not linked.
+
+**Does the quantum measure show anything that an ordinary VAR misses? No, and there is a proof.** Both sides can be observed at the same time, so everything
+that can be observed of home depends only on the diagonal of its density matrix, and this diagonal is the ordinary marginal distribution. For a Gaussian VAR
+the entropy is, moreover, a function of the ordinary canonical correlations r alone:
+
+    S = sum of s(nu),   nu = 1 / (2 sqrt(1 - r^2)),   s(nu) = (nu + 1/2) log(nu + 1/2) - (nu - 1/2) log(nu - 1/2)
+
+Mutual information, -1/2 sum of log(1 - r^2), uses the same numbers. For one home series the two always rank ties in the same order. The entropy makes weak
+ties look larger, so read it only against its value by chance.
+
+**Zambia** (share of the forecast variance from copper, the US 10-year yield and China after 12 quarters; one lag):
+
+| series and years | from the world | by chance | p-value |
+|---|---|---|---|
+| kwacha 1996 to 2026 | 19.8% (range 6 to 38) | 5.2% | 0.007 |
+| kwacha 1996 to mid 2008 | 8.6% (0 to 25) | 13.0% | 0.704 |
+| kwacha 2010 to 2026 | 13.1% (0 to 30) | 9.6% | 0.239 |
+| inflation 2010 to 2026 | 8.1% (0 to 28) | 10.2% | 0.561 |
+
+Over the long sample about a fifth of the movement of the kwacha comes from the world, nearly all of it with copper. The tie rests on the world crisis of
+2008 and 2009: it is not found before it or after it, and monthly data say the same. For inflation no tie is found, but consumer prices start in 2010
+and the ranges are wide, so a share of up to about a quarter cannot be ruled out. "The world" here is these three series; oil, the dollar and the rand are left out.
+
 ## Checked against
 
-`/open tests/run_tests.jsh`, 42 offline checks: the Fourier integral of the action against the correlators of the data, closed forms for an AR(1),
+`/open tests/run_tests.jsh`, 53 offline checks: the Fourier integral of the action against the correlators of the data, closed forms for an AR(1),
 the oscillator against least squares, a simulated double well, the growth model of Brock and Mirman, the monetary shock of Gali's chapter 3, the
 likelihood of an AR(1), and the recovery of known parameters, hbar included, from simulated data. For
 beliefs: the ordinary model as a special case, amplitudes computed by hand, a closed form for the effect of a belief gap, the likelihood against the
 Kalman filter, and the recovery of the interference from simulated data.
+
+For the open economy: the partial trace done on a grid, with the eigenvalues of the density matrix, and closed forms for information, variance shares
+and forecast errors.
 
 ## Sources
 
@@ -129,7 +168,9 @@ Kalman filter, and the recovery of the interference from simulated data.
   D. Orrell and M. Houshmand, arXiv:2103.10938. Orrell's mass is m = hbar / (2 omega sigma^2); the `weight` of a decision here is 2 omega m.
 - P. Gosselin, A. Lotz and M. Wambst, *A Path Integral Approach to Business Cycle Models with Large Number of Agents*, arXiv:1810.07178.
 
-Neither book contains a VAR or a DSGE model. The quantum VAR with currents, its test of the arrow of time, and the quantum DSGE model are
+- B. C. Hall, *Quantum Theory for Mathematicians* (Springer, 2013), chapter 19: density matrices, the tensor product and the partial trace.
+
+Neither of the first two books contains a VAR or a DSGE model. The quantum VAR with currents, its test of the arrow of time, and the quantum DSGE model are
 constructions of this package that build on these ideas. Orrell in fact argues (chapter 15) that the quantum approach rules out DSGE models, because
 they rest on equilibrium. The model here keeps the equilibrium path and puts quantum spread around it, which is a compromise he may not accept.
 
