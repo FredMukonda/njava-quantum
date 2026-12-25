@@ -75,9 +75,15 @@ likelihood of an AR(1), and the recovery of known parameters, hbar included, fro
 
 ## Sources
 
-- B. E. Baaquie, *Statistical Microeconomics*, arXiv:1211.7172; *Action with Acceleration I, II*, arXiv:1211.7168 and 1211.7166.
-- D. Orrell and M. Houshmand, *Quantum propensity in economics*, arXiv:2103.10938.
+- B. E. Baaquie, *Quantum Field Theory for Economics and Finance* (Cambridge, 2018), chapters 4 (acceleration action) and 6 (path integral of asset
+  prices): the action, the potential of supply and demand, potentials with two valleys, and calibration by symmetrised correlators. `qvar(z, 2, true)` is
+  the Gaussian case of this action, in discrete time and with full matrices. Also arXiv:1211.7172, 1211.7168 and 1211.7166.
+- D. Orrell, *Quantum Economics and Finance: An Applied Mathematics Introduction*, chapters 9 to 11 (oscillator, propensity, quantum mass), and
+  D. Orrell and M. Houshmand, arXiv:2103.10938. Orrell's mass is m = hbar / (2 omega sigma^2); the `weight` of a decision here is 2 omega m.
 - P. Gosselin, A. Lotz and M. Wambst, *A Path Integral Approach to Business Cycle Models with Large Number of Agents*, arXiv:1810.07178.
 
-The quantum VAR with currents, its test of the arrow of time, and the quantum DSGE model are constructions of this package that build on these ideas.
-They are not taken from a published model. Data: see `data/README.txt`.
+Neither book contains a VAR or a DSGE model. The quantum VAR with currents, its test of the arrow of time, and the quantum DSGE model are
+constructions of this package that build on these ideas. Orrell in fact argues (chapter 15) that the quantum approach rules out DSGE models, because
+they rest on equilibrium. The model here keeps the equilibrium path and puts quantum spread around it, which is a compromise he may not accept.
+
+Data: see `data/README.txt`.
